@@ -412,6 +412,22 @@ input[type=checkbox]:checked::after{
 .kpi .lbl{font:700 10px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin-top:3px}
 
 /* Exam Boss Rush */
+.sched-grid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}
+.sched-card{
+  text-align:left;padding:10px 11px;border-radius:12px;
+  background:color-mix(in srgb,var(--deep) 72%,var(--soft));
+  border:1px solid var(--line);
+  box-shadow:none;text-transform:none;letter-spacing:0;
+  color:var(--text);font:400 12px/1.3 var(--body);
+  display:flex;flex-direction:column;gap:5px;
+}
+.sched-card:hover{border-color:var(--gold)}
+.sched-card.active{border-color:var(--c);box-shadow:0 0 16px color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 12%,var(--deep))}
+.sched-card.done{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,var(--deep))}
+.sched-top{display:flex;justify-content:space-between;align-items:center;font:700 11px/1 var(--mono);color:var(--pale)}
+.sched-pair{display:flex;flex-direction:column;gap:3px;font-weight:600}
+.sched-tag{display:inline-flex;align-items:center;gap:5px;font:700 11px/1.2 var(--mono);color:var(--gold)}
+.sched-tag.b{color:var(--pale)}
 .boss-banner{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
   padding:14px 16px;border-radius:14px;
@@ -862,6 +878,15 @@ input[type=file]::file-selector-button{
         <div class="bar"><i id="exBar"></i></div>
         <div id="exBlocks" class="qlist" style="margin-top:10px"></div>
         <p class="mute" id="exHours" style="margin:10px 0 0;font-size:13px"></p>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>📅 Daily Pair Schedule (2 Modules / Day)</h2>
+          <span class="badge c">2 DIFFERENT SUBJECTS</span>
+        </div>
+        <p class="mute" style="margin:0 0 10px;font-size:13px">Round-robin plan from <b>31 Dec 2026 → 12 Jan 2027</b>: finishes all 25 modules with 2 different subjects every day. Tap any day to open its 4 study blocks.</p>
+        <div id="exSched" class="sched-grid"></div>
       </div>
 
       <div class="panel">
@@ -1795,18 +1820,67 @@ function renderMonth(){
   t.oninput=()=>{d.note=t.value;save()};
 }
 
-/* Exam Boss Rush */
+/* Exam Boss Rush — 2 modules per day from 2 different subjects (31 Dec 2026 -> 12 Jan 2027) */
+const MOD_ORDER=[];
+for(let m=1;m<=5;m++)for(let s=0;s<5;s++)MOD_ORDER.push([s,m]);
+const subLabel=s=>S.subs[s]||'30'+(s+1);
+const learnPair=dayIdx=>{
+  if(dayIdx<0||dayIdx>12)return null;
+  const a=MOD_ORDER[dayIdx*2];
+  const b=dayIdx<12?MOD_ORDER[dayIdx*2+1]:[0,0]; // Day 13: 305 M5 + 301 Recap (different subjects!)
+  return [a,b];
+};
+const dayOffset=dStr=>Math.round((parseIso(dStr)-parseIso(START_ISO))/864e5);
+
+function renderSchedule(){
+  const box=$('exSched');if(!box)return;
+  box.textContent='';
+  for(let d=0;d<=12;d++){
+    const dt=parseIso(START_ISO);dt.setDate(dt.getDate()+d);
+    const dIso=iso(dt);
+    const [a,b]=learnPair(d);
+    const doneA=!!S.mods[a[0]+'-'+a[1]];
+    const doneB=b[1]===0?false:!!S.mods[b[0]+'-'+b[1]];
+    const bothDone=b[1]===0?doneA:(doneA&&doneB);
+    const card=el('button',box,{type:'button',className:'sched-card'+(dIso===ex?' active':'')+(bothDone?' done':'')});
+    const top=el('div',card,{className:'sched-top'});
+    el('span',top,{textContent:`D${d+1} · ${dt.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}`});
+    el('span',top,{textContent:bothDone?'✅':dIso===ex?'▶':'•'});
+    const pair=el('div',card,{className:'sched-pair'});
+    el('span',pair,{className:'sched-tag',textContent:`${doneA?'✓ ':'○ '}${subLabel(a[0])} · M${a[1]}`});
+    el('span',pair,{className:'sched-tag b',textContent:b[1]===0?`↻ ${subLabel(b[0])} · M1–M2 Recap`:`${doneB?'✓ ':'○ '}${subLabel(b[0])} · M${b[1]}`});
+    card.onclick=()=>{ex=dIso;renderExam();updateHudAndVisuals();sfx.tick()};
+  }
+}
+
 function renderExam(){
+  const dIdx=dayOffset(ex);
+  const pair=learnPair(dIdx);
   const entry=PLAN.find(p=>ex<=p[0])||PLAN[PLAN.length-1];
   const [,i,t]=entry;
   const name=S.subs[i]||'Subject 30'+(i+1);
   const nx=EX.findIndex(d=>d>=todayIso);
   $('exLeft').textContent=nx<0?'Theory papers are over 🏆':Math.round((parseIso(EX[nx])-parseIso(todayIso))/864e5)+' days to the 30'+(nx+1)+' exam';
   $('exDay').textContent=parseIso(ex).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
-  $('exTask').textContent={L:'📖 Learn: '+name,R:'🔁 Revise: '+name,E:'👹 Exam Day: '+name+' (2–5 pm), then rest!',B:'💻 Lab Exams Window: 306, 307 & 308'}[t];
+
+  let items=[];
+  if(pair){
+    const [a,b]=pair;
+    const sA=subLabel(a[0]),sB=subLabel(b[0]);
+    const bTxt=b[1]===0?`${sB} (M1–M2 Recap)`:`${sB} M${b[1]}`;
+    $('exTask').textContent=`📖 2 Subjects Today: ${sA} M${a[1]}  +  ${bTxt}`;
+    items=[
+      `${sA} · Module ${a[1]}: Learn`,
+      `${sA} · Module ${a[1]}: Practise & PYQs`,
+      b[1]===0?`${sB} · Revise Module 1`:`${sB} · Module ${b[1]}: Learn`,
+      b[1]===0?`${sB} · Revise Module 2 & PYQs`:`${sB} · Module ${b[1]}: Practise & PYQs`
+    ];
+  }else{
+    $('exTask').textContent={R:'🔁 Revise: '+name,E:'👹 Exam Day: '+name+' (2–5 pm), then rest!',B:'💻 Lab Exams Window: 306, 307 & 308'}[t];
+    items=WORK[t];
+  }
 
   const b=$('exBlocks'),a=S.exam[ex]||(S.exam[ex]={});b.textContent='';
-  const items=t==='L'?MOD[Math.abs(Math.round((parseIso(ex)-parseIso(START_ISO))/864e5))%3]:WORK[t];
   items.forEach((w,j)=>{
     const on=!!a[j];
     const r=el('div',b,{className:'qrow'+(on?' done':'')});
@@ -1824,7 +1898,8 @@ function renderExam(){
   const hrsDone=doneCnt*2,hrsMax=items.length*2;
   $('exHoursBadge').textContent=`${hrsDone} / ${hrsMax}h`;
   $('exBar').style.width=(items.length?doneCnt/items.length*100:0)+'%';
-  $('exHours').textContent=t==='E'?'Short recovery day on purpose. Sleep well and trust your prep!':`${hrsDone} of ${hrsMax} hours locked in. Gym fits cleanly between 4:30 and 6:00 pm.`;
+  $('exHours').textContent=t==='E'&&!pair?'Short recovery day on purpose. Sleep well and trust your prep!':`${hrsDone} of ${hrsMax} hours locked in. Gym fits cleanly between 4:30 and 6:00 pm.`;
+  renderSchedule();
 }
 function moveEx(k){
   const d=parseIso(ex);d.setDate(d.getDate()+k);const v=iso(d);
@@ -1864,7 +1939,7 @@ function renderMods(){
         S.mods[k]=!S.mods[k];
         if(S.mods[k]){bumpCombo(btn.getBoundingClientRect(),50);logActivity(`Conquered ${(S.subs[i]||'30'+(i+1))} · Module ${m}`,50,'🔮')}
         else sfx.uncheck();
-        save();renderMods();
+        save();renderMods();renderSchedule();
       };
     }
   });
