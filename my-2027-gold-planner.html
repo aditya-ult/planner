@@ -948,7 +948,7 @@ input[type=file]::file-selector-button{
       <div class="panel">
         <div class="map-quick">
           <div>
-            <span class="eyebrow">365-DAY GRID</span>
+            <span class="eyebrow">366-DAY GRID · STARTS 31 DEC 2026</span>
             <h2>✨ Light Up Your Year</h2>
             <p class="mute" style="margin:4px 0 0;font-size:13px">Tap any tile to select that day. Brighter glow = more power moves completed.</p>
           </div>
@@ -1114,9 +1114,11 @@ for(const l of Object.values(S.log))if(l&&l['Move for 30 minutes']){l['Gym sessi
 
 const now=new Date();
 const todayIso=iso(now);
-let sel=now.getFullYear()===2027?todayIso:'2027-01-01';
-let mon=+sel.slice(5,7)-1;
-let ex=todayIso<'2026-12-29'?'2026-12-29':todayIso>'2027-02-13'?'2027-02-13':todayIso;
+const START_ISO='2026-12-31',END_ISO='2027-12-31',TOTAL_DAYS=366;
+const defaultDay=()=>todayIso<START_ISO?START_ISO:todayIso>END_ISO?END_ISO:todayIso;
+let sel=defaultDay();
+let mon=sel.startsWith('2026-')?0:+sel.slice(5,7)-1;
+let ex=todayIso<START_ISO?START_ISO:todayIso>'2027-02-13'?'2027-02-13':todayIso;
 let lastLevel=null;
 let unlockedSet=new Set();
 let initDone=false;
@@ -1566,7 +1568,7 @@ function updateHudAndVisuals(){
   const exEntry=PLAN.find(p=>ex<=p[0])||PLAN[PLAN.length-1];
   const exTotalSlots=WORK[exEntry[2]].length;
   const exDoneSlots=Object.values(exObj).filter(Boolean).length;
-  const yrPct=Math.min(1,Math.max(0,(now-new Date(2027,0,1))/(365*864e5)));
+  const yrPct=Math.min(1,Math.max(0,(now-new Date(2026,11,31))/(TOTAL_DAYS*864e5)));
   const vals=[
     done(sel)/(S.habits.length||1),
     exDoneSlots/(exTotalSlots||1),
@@ -1729,11 +1731,26 @@ const addHabit=()=>{
 };
 $('addHabit').onclick=addHabit;
 $('newHabit').onkeydown=e=>{if(e.key==='Enter')addHabit()};
-$('qTodayBtn').onclick=()=>{sel=now.getFullYear()===2027?todayIso:'2027-01-01';mon=+sel.slice(5,7)-1;renderHabits();renderYear();renderMonth();updateHudAndVisuals();sfx.tick()};
+$('qTodayBtn').onclick=()=>{sel=defaultDay();mon=sel.startsWith('2026-')?0:+sel.slice(5,7)-1;renderHabits();renderYear();renderMonth();updateHudAndVisuals();sfx.tick()};
 
-/* Year World Map */
+/* Year World Map (starts 31 Dec 2026 -> 31 Dec 2027) */
 function renderYear(){
   const box=$('year');box.textContent='';
+  // Launch Day card: 31 Dec 2026 (Day 1 of 366)
+  {
+    const mb=el('div',box,{className:'month-box',style:'border-color:color-mix(in srgb,var(--gold) 65%,var(--line))'});
+    const k=START_ISO,n=done(k),r=n/(S.habits.length||1);
+    const h=el('h4',mb);
+    el('span',h,{textContent:'DEC 26'});
+    el('span',h,{className:'mono',style:'font-size:10px;color:var(--gold)',textContent:'DAY 1'});
+    const g=el('div',mb,{className:'days'});
+    ['M','T','W','T','F','S','S'].forEach(x=>el('small',g,{textContent:x}));
+    // 31 Dec 2026 is Thursday -> index 3 (Mon=0)
+    for(let i=0;i<3;i++)el('span',g);
+    const cls=(n?(r===1?'l3':r>=.5?'l2':'l1'):'')+(k===sel?' sel':'')+(k===todayIso?' today':'');
+    const btn=el('button',g,{type:'button',textContent:'31',title:`31 Dec 2026 (Launch Day) · ${n}/${S.habits.length} habits`,ariaLabel:`31 December 2026, Launch Day, ${n} habits done`,className:cls});
+    btn.onclick=()=>{sel=k;mon=0;renderHabits();renderYear();renderMonth();updateHudAndVisuals();sfx.tick()};
+  }
   M.forEach((name,m)=>{
     const mb=el('div',box,{className:'month-box'});
     let litM=0;
@@ -1778,7 +1795,7 @@ function renderExam(){
   $('exTask').textContent={L:'📖 Learn: '+name,R:'🔁 Revise: '+name,E:'👹 Exam Day: '+name+' (2–5 pm), then rest!',B:'💻 Lab Exams Window: 306, 307 & 308'}[t];
 
   const b=$('exBlocks'),a=S.exam[ex]||(S.exam[ex]={});b.textContent='';
-  const items=t==='L'?MOD[Math.abs(Math.round((parseIso(ex)-parseIso('2026-12-29'))/864e5))%3]:WORK[t];
+  const items=t==='L'?MOD[Math.abs(Math.round((parseIso(ex)-parseIso(START_ISO))/864e5))%3]:WORK[t];
   items.forEach((w,j)=>{
     const on=!!a[j];
     const r=el('div',b,{className:'qrow'+(on?' done':'')});
@@ -1800,11 +1817,11 @@ function renderExam(){
 }
 function moveEx(k){
   const d=parseIso(ex);d.setDate(d.getDate()+k);const v=iso(d);
-  if(v>='2026-12-29'&&v<='2027-02-13'){ex=v;renderExam();updateHudAndVisuals();sfx.tick()}
+  if(v>=START_ISO&&v<='2027-02-13'){ex=v;renderExam();updateHudAndVisuals();sfx.tick()}
 }
 $('exPrev').onclick=()=>moveEx(-1);
 $('exNext').onclick=()=>moveEx(1);
-$('exToday').onclick=()=>{ex=todayIso<'2026-12-29'?'2026-12-29':todayIso>'2027-02-13'?'2027-02-13':todayIso;renderExam();updateHudAndVisuals();sfx.tick()};
+$('exToday').onclick=()=>{ex=todayIso<START_ISO?START_ISO:todayIso>'2027-02-13'?'2027-02-13':todayIso;renderExam();updateHudAndVisuals();sfx.tick()};
 
 /* Subjects 301-305 */
 function renderSubs(){
@@ -2087,8 +2104,8 @@ function renderAll(){
   updateHudAndVisuals();
 }
 
-const left=Math.ceil((new Date(2027,0,1)-now)/864e5);
-$('count').textContent=left>0?left+(left===1?' day':' days')+' until 2027 begins':now.getFullYear()===2027?'Day '+(Math.floor((now-new Date(2027,0,1))/864e5)+1)+' of 365':'Your 2027 legend';
+const dayNum=Math.floor((parseIso(todayIso)-parseIso(START_ISO))/864e5)+1;
+$('count').textContent=dayNum<1?(1-dayNum)+((1-dayNum)===1?' day':' days')+' until launch (31 Dec 2026)':dayNum<=TOTAL_DAYS?`Day ${dayNum} of ${TOTAL_DAYS} · Started 31 Dec 2026`:'Your 2027 legend complete 🏆';
 $('quote').textContent='“'+Q[now.getDate()%Q.length]+'”';
 
 renderAll();
