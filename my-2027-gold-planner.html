@@ -3,6 +3,14 @@
 <title>2027 Quest · Golden Year RPG Planner</title>
 <meta name="claude:search" content="An interactive 2027 year planner gamified like an RPG. Set goals for career, studies, health and money, conquer 3rd sem exams and 25 modules, tick daily habits, unlock achievements, track XP and level up.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="2027 Quest">
+<link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
@@ -1517,6 +1525,7 @@ function applyTheme(name){
   S.theme=n;
   const vals=THEMES[n];
   ['gold','pale','c','deep','soft','line'].forEach((k,i)=>document.documentElement.style.setProperty('--'+k,vals[i]));
+  const tc=document.querySelector('meta[name="theme-color"]');if(tc)tc.setAttribute('content',vals[3]);
   const box=$('themeDots');box.textContent='';
   Object.keys(THEMES).forEach(t=>{
     const d=el('button',box,{type:'button',className:'tdot'+(t===n?' active':''),title:t+' theme',ariaLabel:t+' theme'});
