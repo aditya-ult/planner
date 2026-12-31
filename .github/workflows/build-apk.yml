@@ -1,0 +1,178 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'my-2027-gold-planner.html'
+      - 'icons/**'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare web bundle (www)
+        run: |
+          mkdir -p www/icons
+          cp my-2027-gold-planner.html www/index.html
+          cp my-2027-gold-planner.html www/my-2027-gold-planner.html
+          cp icons/*.png www/icons/
+          cp favicon.ico www/favicon.ico
+          cp manifest.webmanifest www/manifest.webmanifest
+
+      - name: Initialize Capacitor Android project
+        run: |
+          cat > package.json << 'EOF'
+          {
+            "name": "quest-2027-app",
+            "version": "1.0.0",
+            "private": true
+          }
+          EOF
+          cat > capacitor.config.json << 'EOF'
+          {
+            "appId": "com.aditya.quest2027",
+            "appName": "2027 Quest",
+            "webDir": "www",
+            "backgroundColor": "#090a1f",
+            "android": {
+              "backgroundColor": "#090a1f"
+            }
+          }
+          EOF
+          npm install --no-audit --no-fund @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap add android
+          npx cap sync android
+
+      - name: Generate Android launcher & adaptive icons
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - << 'PY'
+          import os
+          from PIL import Image, ImageDraw
+
+          src = Image.open("icons/icon-512.png").convert("RGBA")
+          res = "android/app/src/main/res"
+          bg_color = (9, 10, 31, 255)
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          for folder, (legacy_sz, fg_sz) in densities.items():
+              out_dir = os.path.join(res, folder)
+              os.makedirs(out_dir, exist_ok=True)
+
+              # Legacy square launcher icon
+              sq = src.resize((legacy_sz, legacy_sz), Image.LANCZOS)
+              sq.save(os.path.join(out_dir, "ic_launcher.png"))
+
+              # Legacy round launcher icon
+              mask = Image.new("L", (legacy_sz, legacy_sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, legacy_sz - 1, legacy_sz - 1), fill=255)
+              rnd = Image.new("RGBA", (legacy_sz, legacy_sz), (0, 0, 0, 0))
+              rnd.paste(sq, (0, 0), mask)
+              rnd.save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+              # Adaptive icon foreground (shield centered safely inside 66% inner zone)
+              fg = Image.new("RGBA", (fg_sz, fg_sz), bg_color)
+              inner = int(fg_sz * 0.76)
+              resized = src.resize((inner, inner), Image.LANCZOS)
+              pos = (fg_sz - inner) // 2
+              fg.paste(resized, (pos, pos), resized)
+              fg.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          import glob, re
+          found_bg = False
+          for xml_path in glob.glob(os.path.join(res, "values", "*.xml")):
+              with open(xml_path, "r") as f:
+                  txt = f.read()
+              if 'name="ic_launcher_background"' in txt:
+                  txt = re.sub(r'(<color\s+name="ic_launcher_background">)[^<]+(</color>)', r'\1#090a1f\2', txt)
+                  with open(xml_path, "w") as f:
+                      f.write(txt)
+                  found_bg = True
+                  print(f"Updated ic_launcher_background in {xml_path}")
+          if not found_bg:
+              bg_xml = os.path.join(res, "values", "ic_launcher_background.xml")
+              os.makedirs(os.path.dirname(bg_xml), exist_ok=True)
+              with open(bg_xml, "w") as f:
+                  f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#090a1f</color>\n</resources>\n')
+              print("Created ic_launcher_background.xml")
+
+          for xml_path in glob.glob(os.path.join(res, "mipmap-anydpi-v26", "*.xml")):
+              with open(xml_path, "r") as f:
+                  txt = f.read()
+              if "@drawable/ic_launcher_foreground" in txt:
+                  txt = txt.replace("@drawable/ic_launcher_foreground", "@mipmap/ic_launcher_foreground")
+                  with open(xml_path, "w") as f:
+                      f.write(txt)
+                  print(f"Pointed foreground to @mipmap in {xml_path}")
+
+          print("Icons generated successfully.")
+          PY
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk 2027-Quest.apk
+          ls -lh 2027-Quest.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2027-Quest-APK
+          path: 2027-Quest.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: 2027 Quest Android App (APK)
+          body: |
+            Installable **2027 Quest** Android APK built directly from `main` (commit `${{ github.sha }}`).
+
+            ### Features
+            - Fullscreen native Android app (no browser address bar)
+            - Works **100% offline** with built-in **IndexedDB** local database, Save Slots & Activity Log
+            - Custom **2027 Quest** launcher & adaptive icon
+            - Starts **31 Dec 2026** (Day 1 of 366)
+
+            ### How to install on Android
+            1. Tap **2027-Quest.apk** below to download.
+            2. Open the downloaded APK.
+            3. If prompted, allow **Install unknown apps** for your browser/files app, then tap **Install**.
+          files: 2027-Quest.apk
+          make_latest: 'true'
